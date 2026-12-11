@@ -166,13 +166,21 @@ presale, so check `status()` first when rendering a page.
 cast call 0x0000000000000000000000000000000000003000 "status()(uint8)" --rpc-url $RPC_L2P
 
 # start it (owner only, once)
-cast send 0x0000000000000000000000000000000000003000 "start()" --private-key $OWNER_KEY --rpc-url $RPC_L2P
+cast send 0x0000000000000000000000000000000000003000 "start()" --private-key $OWNER_KEY --rpc-url $RPC_L2P \
+  --priority-gas-price 0.1gwei --gas-price 0.1gwei
 
 # current price, era and blocks left in it
 cast call 0x0000000000000000000000000000000000003000 "currentPriceUsd()(uint256)" --rpc-url $RPC_L2P
 cast call 0x0000000000000000000000000000000000003000 "currentEraIndex()(uint256)" --rpc-url $RPC_L2P
 cast call 0x0000000000000000000000000000000000003000 "blocksUntilNextEra()(uint256)" --rpc-url $RPC_L2P
 ```
+
+Every `cast send` to this chain needs the two gas flags, here and in the sections below. The chain
+has a minimum gas price of 0.1 gwei and Foundry's own estimate comes out below it, so without them
+the transaction is rejected with `transaction gas price below minimum` and nothing is sent. 0.1 gwei
+is the minimum; a higher value works too, which is why the ENS steps use 1 gwei. `cast call` only
+reads and needs neither. Mind the spelling: `cast send` takes `--gas-price`, `forge script` takes
+`--with-gas-price`, and neither accepts the other's.
 
 Tests: `forge test --match-path test/L2PPresale.t.sol`. The ABI is in `abi/l2ppresale.abi`.
 
@@ -249,7 +257,8 @@ their genesis values and never past them:
 cast call 0x0000000000000000000000000000000000001000 "emissionStartTime()(uint256)" --rpc-url $RPC_L2P
 
 # schedule it for the next epoch (emission starter only, once)
-cast send 0x0000000000000000000000000000000000001000 "startEmission()" --private-key $STARTER_KEY --rpc-url $RPC_L2P
+cast send 0x0000000000000000000000000000000000001000 "startEmission()" --private-key $STARTER_KEY --rpc-url $RPC_L2P \
+  --priority-gas-price 0.1gwei --gas-price 0.1gwei
 ```
 
 Tests: `forge test --fork-url $RPC_L2P --match-path test/EmissionSchedule.t.sol`.
@@ -283,7 +292,8 @@ plain transfer. Coins added later vest on the same schedule as if they had been 
 ```shell script
 # what can be released right now, and release it to the team
 cast call 0x0000000000000000000000000000000000003002 "releasable()(uint256)" --rpc-url $RPC_L2P
-cast send 0x0000000000000000000000000000000000003002 "release()" --private-key $ANY_KEY --rpc-url $RPC_L2P
+cast send 0x0000000000000000000000000000000000003002 "release()" --private-key $ANY_KEY --rpc-url $RPC_L2P \
+  --priority-gas-price 0.1gwei --gas-price 0.1gwei
 ```
 
 Tests: `forge test --match-path test/L2PVesting.t.sol`, and `test/GenesisPredeploys.t.sol` for the
@@ -609,7 +619,8 @@ export COMMITMENT=$(cast call $CTRL \
   "makeCommitment($SIG)(bytes32)" "$REG" --rpc-url $RPC_L2P)
 
 cast send $CTRL "commit(bytes32)" $COMMITMENT \
-  --private-key $DEPLOYER_PRIVATE_KEY --rpc-url $RPC_L2P
+  --private-key $DEPLOYER_PRIVATE_KEY --rpc-url $RPC_L2P \
+  --priority-gas-price 1gwei --gas-price 1gwei
 ```
 
 You should see `status 1 (success)`.
@@ -634,7 +645,8 @@ export PRICE=$(cast call $CTRL \
   | tr -d '()' | cut -d, -f1 | awk '{print $1}')
 
 cast send $CTRL "register($SIG)" "$REG" --value $PRICE \
-  --private-key $DEPLOYER_PRIVATE_KEY --rpc-url $RPC_L2P
+  --private-key $DEPLOYER_PRIVATE_KEY --rpc-url $RPC_L2P \
+  --priority-gas-price 1gwei --gas-price 1gwei
 ```
 
 You should see `status 1 (success)`. Confirm the result:
@@ -654,7 +666,7 @@ otherwise the UniversalResolver reverts with `ReverseAddressMismatch`.
 
 | Message | What is happening | What to do |
 |---|---|---|
-| `transaction gas price below minimum` | Foundry offered a lower gas price than the chain accepts. | Add `--priority-gas-price 1gwei --with-gas-price 1gwei`. Nothing was sent, so just run it again. |
+| `transaction gas price below minimum` | Foundry offered a lower gas price than the chain accepts. | Add `--priority-gas-price 1gwei --with-gas-price 1gwei` to `forge script`, or `--priority-gas-price 1gwei --gas-price 1gwei` to `cast send`. Nothing was sent, so just run it again. |
 | `sending as 0x1804c8Ab… but the ENS root node is owned by …` | Forge did not see your key and is using its own test address. | Check that `DEPLOYER_PRIVATE_KEY` is in `.env` in the project root. Forge reads that file itself; `source` is not needed. |
 | `sending as <your address> but the ENS root node is owned by 0x…` | The deployment already ran, or you are using the key of a different address. | The message names the real owner. If that is a contract with code, the deployment has already happened. |
 | `CommitmentTooNew` | You registered within 60 seconds of your commit. | Wait and retry step 19. Your commitment stays valid. |
@@ -725,7 +737,7 @@ export ORACLE=0x...your-L2PUsdOracle...
 # L2P now trades at $0.00025
 cast send $ORACLE "setLatestAnswer(int256)" 25000 \
   --private-key $ORACLE_UPDATER_KEY --rpc-url $RPC_L2P \
-  --priority-gas-price 1gwei --with-gas-price 1gwei
+  --priority-gas-price 1gwei --gas-price 1gwei
 ```
 
 The change takes effect from the next block on, with nothing else to update. A registration pays
@@ -760,7 +772,7 @@ and every ENS admin right would be stranded there for good.
 
 ```shell script
 cast send $CTRL "withdraw()" --private-key $DEPLOYER_PRIVATE_KEY --rpc-url $RPC_L2P \
-  --priority-gas-price 1gwei --with-gas-price 1gwei
+  --priority-gas-price 1gwei --gas-price 1gwei
 ```
 
 If the fees should be burnt instead, that is a one-line change in `withdraw()` to send to
