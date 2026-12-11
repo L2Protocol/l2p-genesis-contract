@@ -197,9 +197,10 @@ its StakeCredit contract and whether StakeHub has jailed it, and `totalPooledL2P
 gives its stake. A validator is paid on the smaller of its stake at the previous breathe block and its
 stake now, so stake has to be in place for the whole period to earn for it: what is delegated a few
 seconds before the payout, or moved in with a redelegate and out again, earns nothing for that period.
-The snapshot per credit contract is in `emissionStakes(credit)`, and the share paid out in a breathe
-block counts as stake from that moment, so the yield compounds. Validators that join the set get
-their first snapshot in the breathe block that elects them and earn from then on. The payout is
+The snapshot per credit contract is in `emissionStakes(credit)`, and what is paid out in a breathe
+block, the emission share and the fees alike, counts as stake from that moment, so the yield
+compounds. Validators that join the set get their first snapshot in the breathe block that elects
+them and earn from then on. The payout is
 shared in proportion to the stake paid on, so jailed validators and validators StakeHub does not know
 get nothing and raise nothing, and a day without any stake is not paid out later. A validator that
 spent part of the period in Temporary Maintenance is paid only for the part it was not in it: its

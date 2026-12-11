@@ -796,10 +796,13 @@ contract L2PValidatorSet is IL2PValidatorSet, System, IParamSubscriber {
             if (credit == address(0)) {
                 continue;
             }
-            credits[i] = credit;
-            if (!jailed) {
-                stakesNow[i] = IStakeCredit(credit).totalPooledL2P();
+            if (jailed) {
+                // StakeHub sends what a validator it has jailed has coming to SystemReward, not to its pool
+                emissionStakes[credit] = EmissionStake(0, uint128(block.timestamp));
+                continue;
             }
+            credits[i] = credit;
+            stakesNow[i] = IStakeCredit(credit).totalPooledL2P();
             if (!starting && !currentValidatorSet[i].jailed) {
                 EmissionStake memory snapshot = emissionStakes[credit];
                 if (snapshot.time == fromTime) {
@@ -848,8 +851,10 @@ contract L2PValidatorSet is IL2PValidatorSet, System, IParamSubscriber {
                 currentValidatorSet[i].incoming = currentValidatorSet[i].incoming.add(share);
                 totalInComing = totalInComing.add(share);
             }
-            // the share lands in the validator's pool in this same breathe block, so it is stake from now on
-            emissionStakes[credits[i]] = EmissionStake(uint128(stakesNow[i].add(share)), uint128(block.timestamp));
+            // the share and the fees paid out with it land in the validator's pool in this same breathe block,
+            // so they are stake from now on
+            emissionStakes[credits[i]] =
+                EmissionStake(uint128(stakesNow[i].add(currentValidatorSet[i].incoming)), uint128(block.timestamp));
         }
 
         if (epochEmission != 0) {

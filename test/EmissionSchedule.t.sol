@@ -569,6 +569,76 @@ contract EmissionScheduleTest is Deployer {
         assertEq(_pooled(operatorAddrs[0]), stake0 + total * stake0 / (stake0 + stake1));
     }
 
+    function testFeesPaidOutInABreatheBlockAreStakeFromThatBlock() public {
+        (
+            address[] memory operatorAddrs,
+            address[] memory consensusAddrs,
+            uint64[] memory votingPowers,
+            bytes[] memory voteAddrs
+        ) = _registerValidators(1);
+        _setEmissionState({
+            poolRemaining: 1_000_000_000 ether,
+            startTime: block.timestamp + 1,
+            startBlock: block.number,
+            lastTime: block.timestamp - 1
+        });
+        vm.deal(coinbase, 2_000_000 ether);
+
+        // fees that reach the pool in the breathe block that takes the snapshot are part of that snapshot
+        uint256 stakeBefore = _pooled(operatorAddrs[0]);
+        vm.prank(coinbase);
+        l2pValidatorSet.deposit{ value: 1_000_000 ether }(consensusAddrs[0]);
+        _breathe(consensusAddrs, votingPowers, voteAddrs, 1);
+        assertEq(l2pValidatorSet.totalEmitted(), 0, "the snapshot breathe block paid out");
+        uint256 stakeFirst = _pooled(operatorAddrs[0]);
+        assertGt(stakeFirst, stakeBefore, "the fees did not reach the pool");
+
+        vm.prank(coinbase);
+        l2pValidatorSet.deposit{ value: 1_000_000 ether }(consensusAddrs[0]);
+        _breathe(consensusAddrs, votingPowers, voteAddrs, 1 days);
+        uint256 firstDay = stakeFirst * 750 * 1 days / (APR_SCALE * YEAR);
+        assertEq(l2pValidatorSet.totalEmitted(), firstDay, "fees of the snapshot block did not earn");
+
+        // and so are fees that are paid out together with an emission share
+        uint256 stakeSecond = _pooled(operatorAddrs[0]);
+        assertGt(stakeSecond, stakeFirst + firstDay, "the fees did not reach the pool");
+        _breathe(consensusAddrs, votingPowers, voteAddrs, 1 days);
+        assertEq(
+            l2pValidatorSet.totalEmitted(),
+            firstDay + stakeSecond * 750 * 1 days / (APR_SCALE * YEAR),
+            "fees paid out with the emission did not earn"
+        );
+    }
+
+    function testFeesOfAValidatorJailedInStakeHubAreNotInItsSnapshot() public {
+        (
+            address[] memory operatorAddrs,
+            address[] memory consensusAddrs,
+            uint64[] memory votingPowers,
+            bytes[] memory voteAddrs
+        ) = _registerValidators(2);
+        _setEmissionRunning(1_000_000_000 ether, 0, consensusAddrs, votingPowers, voteAddrs);
+
+        // StakeHub jails validator 0, which the validator set still lists and still collects fees for
+        vm.prank(SLASH_CONTRACT_ADDR);
+        stakeHub.downtimeSlash(consensusAddrs[0]);
+        vm.deal(coinbase, 1_000_000 ether);
+        vm.prank(coinbase);
+        l2pValidatorSet.deposit{ value: 1_000_000 ether }(consensusAddrs[0]);
+
+        uint256 pooled0 = _pooled(operatorAddrs[0]);
+        uint256 systemRewardBefore = address(systemReward).balance;
+        _breathe(consensusAddrs, votingPowers, voteAddrs, 1 days);
+
+        // its fees went to SystemReward, so they are not stake it could be paid on later
+        assertEq(_pooled(operatorAddrs[0]), pooled0);
+        assertGt(address(systemReward).balance, systemRewardBefore);
+        (uint128 stake, uint128 time) =
+            l2pValidatorSet.emissionStakes(stakeHub.getValidatorCreditContract(operatorAddrs[0]));
+        assertEq(stake, 0);
+        assertEq(time, block.timestamp);
+    }
+
     function testStakeJailedInStakeHubEarnsNothing() public {
         (
             address[] memory operatorAddrs,
