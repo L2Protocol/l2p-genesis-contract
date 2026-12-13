@@ -129,6 +129,8 @@ const ERROR_ABI = ['stakehub.abi', 'stakecredit.abi', 'govtoken.abi'].reduce(
 );
 const ERROR_INTERFACE = new ethers.Interface(ERROR_ABI);
 
+const MAX_DESCRIPTION_BYTES = 750;
+
 function checkMoniker(moniker) {
   if (moniker.length < 3 || moniker.length > 9) {
     return `must be 3-9 characters, got ${moniker.length}`;
@@ -192,6 +194,13 @@ function validate(cfg) {
     const monikerErr = checkMoniker(cfg.description.moniker);
     if (monikerErr) {
       errs.push(`VALIDATOR_MONIKER ${monikerErr}`);
+    }
+  }
+  // StakeHub rejects a description field of more than MAX_DESCRIPTION_LENGTH bytes (InvalidDescription).
+  for (const field of ['identity', 'website', 'details']) {
+    const bytes = Buffer.byteLength(cfg.description[field] || '', 'utf8');
+    if (bytes > MAX_DESCRIPTION_BYTES) {
+      errs.push(`VALIDATOR_${field.toUpperCase()} must be at most ${MAX_DESCRIPTION_BYTES} bytes, got ${bytes}`);
     }
   }
 

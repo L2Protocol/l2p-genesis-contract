@@ -109,7 +109,8 @@ VALIDATOR_MONIKER=Val02 node scripts/create-validator --dry-run
 ```
 
 The script refuses to send if the node's chain id differs from `CHAIN_ID`, because the BLS
-proof is bound to the chain id. Reverts are decoded against the StakeHub, StakeCredit and
+proof is bound to the chain id. It also refuses an identity, website or details of more than
+750 bytes, the `MAX_DESCRIPTION_LENGTH` of StakeHub. Reverts are decoded against the StakeHub, StakeCredit and
 GovToken ABIs, so a failed simulation reports the actual custom error.
 
 The transaction value is `minSelfDelegationL2P + LOCK_AMOUNT` (7,000,000 + 3,500 L2P with
