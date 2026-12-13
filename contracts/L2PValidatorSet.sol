@@ -564,6 +564,14 @@ contract L2PValidatorSet is IL2PValidatorSet, System, IParamSubscriber {
         }
     }
 
+    /**
+     * @dev Evict a validator from the active set.
+     * @notice Idempotent: safe to call multiple times for the same validator. If the
+     * validator is not in `currentValidatorSetMap` (already evicted, or the supplied
+     * key does not match the active consensus key after rotation), the call silently
+     * returns without state changes. Callers may invoke felony() with both the
+     * pre-rotation and post-rotation consensus keys to handle rotation race windows.
+     */
     function felony(
         address validator
     ) external override initValidatorExtraSet {

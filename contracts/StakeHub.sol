@@ -687,6 +687,9 @@ contract StakeHub is SystemV2, Initializable, Protectable {
         if (!canSlash) revert AlreadySlashed();
         uint256 slashAmount = IStakeCredit(valInfo.creditContract).slash(felonySlashAmount);
         _jailValidator(valInfo, jailUntil);
+        // Evict using the post-rotation consensus key; SlashIndicator's voteAddr-based
+        // eviction covers the case where L2PValidatorSet has not yet synced K_new.
+        IL2PValidatorSet(VALIDATOR_CONTRACT_ADDR).felony(valInfo.consensusAddress);
 
         emit ValidatorSlashed(operatorAddress, jailUntil, slashAmount, SlashType.MaliciousVote);
 
@@ -721,6 +724,9 @@ contract StakeHub is SystemV2, Initializable, Protectable {
         if (!canSlash) revert AlreadySlashed();
         uint256 slashAmount = IStakeCredit(valInfo.creditContract).slash(felonySlashAmount);
         _jailValidator(valInfo, jailUntil);
+        // Evict using the post-rotation consensus key; SlashIndicator's felony(K_old)
+        // covers the case where L2PValidatorSet has not yet synced K_new.
+        IL2PValidatorSet(VALIDATOR_CONTRACT_ADDR).felony(valInfo.consensusAddress);
 
         emit ValidatorSlashed(operatorAddress, jailUntil, slashAmount, SlashType.DoubleSign);
 
