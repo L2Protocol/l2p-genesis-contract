@@ -239,7 +239,7 @@ def mainnet():
 
     block_interval = "1500"
     breathe_block_interval = "1 days"
-    max_elected_validators = "45"
+    max_elected_validators = "5"
     unbond_period = "7 days"
     downtime_jail_time = "2 days"
     felony_jail_time = "30 days"
