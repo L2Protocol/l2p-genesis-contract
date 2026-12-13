@@ -489,7 +489,7 @@ contract StakeHub is SystemV2, Initializable, Protectable {
         if (l2pAmount < minDelegationL2PChange) revert DelegationAmountTooSmall();
 
         address delegator = msg.sender;
-        Validator memory valInfo = _validators[operatorAddress];
+        Validator storage valInfo = _validators[operatorAddress];
         if (valInfo.jailed && delegator != operatorAddress) revert OnlySelfDelegation();
 
         uint256 shares = IStakeCredit(valInfo.creditContract).delegate{ value: l2pAmount }(delegator);
@@ -513,7 +513,7 @@ contract StakeHub is SystemV2, Initializable, Protectable {
         if (shares == 0) revert ZeroShares();
 
         address delegator = msg.sender;
-        Validator memory valInfo = _validators[operatorAddress];
+        Validator storage valInfo = _validators[operatorAddress];
 
         uint256 l2pAmount = IStakeCredit(valInfo.creditContract).undelegate(delegator, shares);
         emit Undelegated(operatorAddress, delegator, shares, l2pAmount);
@@ -548,8 +548,8 @@ contract StakeHub is SystemV2, Initializable, Protectable {
         if (srcValidator == dstValidator) revert SameValidator();
 
         address delegator = msg.sender;
-        Validator memory srcValInfo = _validators[srcValidator];
-        Validator memory dstValInfo = _validators[dstValidator];
+        Validator storage srcValInfo = _validators[srcValidator];
+        Validator storage dstValInfo = _validators[dstValidator];
         if (dstValInfo.jailed && delegator != dstValidator) revert OnlySelfDelegation();
 
         uint256 l2pAmount = IStakeCredit(srcValInfo.creditContract).unbond(delegator, shares);
@@ -635,7 +635,7 @@ contract StakeHub is SystemV2, Initializable, Protectable {
         address consensusAddress
     ) external payable onlyValidatorContract {
         address operatorAddress = consensusToOperator[consensusAddress];
-        Validator memory valInfo = _validators[operatorAddress];
+        Validator storage valInfo = _validators[operatorAddress];
         if (valInfo.creditContract == address(0) || valInfo.jailed) {
             SYSTEM_REWARD_ADDR.call{ value: msg.value }("");
             emit RewardDistributeFailed(operatorAddress, "INVALID_VALIDATOR");
@@ -897,7 +897,7 @@ contract StakeHub is SystemV2, Initializable, Protectable {
     function getValidatorConsensusAddress(
         address operatorAddress
     ) external view returns (address consensusAddress) {
-        Validator memory valInfo = _validators[operatorAddress];
+        Validator storage valInfo = _validators[operatorAddress];
         consensusAddress = valInfo.consensusAddress;
     }
 
@@ -1047,7 +1047,7 @@ contract StakeHub is SystemV2, Initializable, Protectable {
         voteAddrs = new bytes[](count);
         for (uint256 i; i < count; ++i) {
             address operatorAddress = _validatorSet.at(offset + i);
-            Validator memory valInfo = _validators[operatorAddress];
+            Validator storage valInfo = _validators[operatorAddress];
             consensusAddrs[i] = valInfo.consensusAddress;
             votingPowers[i] = valInfo.jailed ? 0 : IStakeCredit(valInfo.creditContract).totalPooledL2P();
             voteAddrs[i] = valInfo.voteAddress;

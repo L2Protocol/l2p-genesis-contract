@@ -191,6 +191,108 @@ contract StakeHubTest is Deployer {
         vm.stopPrank();
     }
 
+    // The description is text for people. The staking and consensus paths do not read it, so a validator
+    // with full-length fields costs the same gas there as one with short fields.
+    function testDescriptionIsNotReadOnStakingPaths() public {
+        uint256 selfDelegation = stakeHub.minSelfDelegationL2P();
+        (address shortVal,,,) = _createValidator(selfDelegation);
+        (address longVal,,,) = _createValidator(selfDelegation);
+        (address dstOfShort,,,) = _createValidator(selfDelegation);
+        (address dstOfLong,,,) = _createValidator(selfDelegation);
+
+        vm.warp(block.timestamp + 1 days);
+        string memory full = string(new bytes(750)); // StakeHub.MAX_DESCRIPTION_LENGTH
+        StakeHub.Description memory description = stakeHub.getValidatorDescription(longVal);
+        description.identity = full;
+        description.website = full;
+        description.details = full;
+        vm.prank(longVal);
+        stakeHub.editDescription(description);
+
+        // reading the three full fields from cold storage costs about 157,000 gas
+        uint256 tolerance = 10_000;
+
+        (,,, uint256 total) = stakeHub.getValidatorElectionInfo(0, 1);
+        assertApproxEqAbs(
+            _gasElectionInfo(total - 3), _gasElectionInfo(total - 4), tolerance, "getValidatorElectionInfo"
+        );
+        // read by the validator set contract in a breathe block
+        assertApproxEqAbs(
+            _gasConsensusAddress(longVal), _gasConsensusAddress(shortVal), tolerance, "getValidatorConsensusAddress"
+        );
+        assertApproxEqAbs(_gasDistributeReward(longVal), _gasDistributeReward(shortVal), tolerance, "distributeReward");
+
+        address delegatorOfShort = _getNextUserAddress();
+        address delegatorOfLong = _getNextUserAddress();
+        assertApproxEqAbs(
+            _gasDelegate(delegatorOfLong, longVal), _gasDelegate(delegatorOfShort, shortVal), tolerance, "delegate"
+        );
+        assertApproxEqAbs(
+            _gasUndelegate(delegatorOfLong, longVal),
+            _gasUndelegate(delegatorOfShort, shortVal),
+            tolerance,
+            "undelegate"
+        );
+        assertApproxEqAbs(
+            _gasRedelegate(delegatorOfLong, longVal, dstOfLong),
+            _gasRedelegate(delegatorOfShort, shortVal, dstOfShort),
+            tolerance,
+            "redelegate"
+        );
+    }
+
+    function _gasElectionInfo(uint256 offset) internal returns (uint256 used) {
+        vm.cool(address(stakeHub));
+        used = gasleft();
+        stakeHub.getValidatorElectionInfo(offset, 1);
+        used -= gasleft();
+    }
+
+    function _gasConsensusAddress(address validator) internal returns (uint256 used) {
+        vm.cool(address(stakeHub));
+        used = gasleft();
+        stakeHub.getValidatorConsensusAddress(validator);
+        used -= gasleft();
+    }
+
+    function _gasDistributeReward(address validator) internal returns (uint256 used) {
+        address consensusAddress = stakeHub.getValidatorConsensusAddress(validator);
+        uint256 reward = 100 ether;
+        vm.deal(VALIDATOR_CONTRACT_ADDR, VALIDATOR_CONTRACT_ADDR.balance + reward);
+        vm.cool(address(stakeHub));
+        vm.prank(VALIDATOR_CONTRACT_ADDR);
+        used = gasleft();
+        stakeHub.distributeReward{ value: reward }(consensusAddress);
+        used -= gasleft();
+    }
+
+    function _gasDelegate(address delegator, address validator) internal returns (uint256 used) {
+        uint256 delegation = 4 * stakeHub.minDelegationL2PChange();
+        vm.cool(address(stakeHub));
+        vm.prank(delegator);
+        used = gasleft();
+        stakeHub.delegate{ value: delegation }(validator, false);
+        used -= gasleft();
+    }
+
+    function _gasUndelegate(address delegator, address validator) internal returns (uint256 used) {
+        uint256 shares = IStakeCredit(stakeHub.getValidatorCreditContract(validator)).balanceOf(delegator) / 2;
+        vm.cool(address(stakeHub));
+        vm.prank(delegator);
+        used = gasleft();
+        stakeHub.undelegate(validator, shares);
+        used -= gasleft();
+    }
+
+    function _gasRedelegate(address delegator, address src, address dst) internal returns (uint256 used) {
+        uint256 shares = IStakeCredit(stakeHub.getValidatorCreditContract(src)).balanceOf(delegator);
+        vm.cool(address(stakeHub));
+        vm.prank(delegator);
+        used = gasleft();
+        stakeHub.redelegate(src, dst, shares, false);
+        used -= gasleft();
+    }
+
     function testRotatedConsensusAddressCannotManageNodeIDs() public {
         (address validator, address oldConsensusAddress,,) = _createValidator(stakeHub.minSelfDelegationL2P());
 
